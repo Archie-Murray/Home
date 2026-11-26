@@ -1,0 +1,326 @@
+Rough ordering
+
+The problem: A MonoBehaviour-based interaction system creates inheritance constraints.
+
+The solution: Introduce an interface to decouple interaction behaviour from Unity's inheritance hierarchy.
+
+The architecture: Separate emitters, receivers, and interaction context.
+
+The flexibility: Use context to support custom validation and multiplayer considerations.
+
+The evolution: Explore how the system might eventually support ongoing interactions and multiple simultaneous emitters.
+
+More detailed:
+
+1. Introduction
+
+Introduce the purpose of the interaction system and the problems it aims to solve.
+
+    What the system is intended to provide.
+
+    The kinds of interactions it supports.
+
+    The design goal of making interactions available to different object types without requiring a specific inheritance hierarchy.
+
+2. Design Goals
+
+Explain the principles that influenced the implementation.
+
+    Composition over inheritance.
+
+    Minimal dependencies on Unity-specific base classes.
+
+    Support for different emitter and receiver types.
+
+    Flexible interaction validation.
+
+    Considerations for multiplayer and networked environments.
+
+3. Architecture
+
+Explain how the system actually works.
+
+    Emitters initiate interactions.
+
+    Receivers respond to interactions.
+
+    An interface defines the interaction contract.
+
+    A context object is passed alongside the interaction.
+
+    Receivers can inspect the context and decide whether an interaction is valid.
+
+This is probably the most important section technically. I'd include a small code example or diagram here.
+4. Context and Validation
+
+Explore the context object in more detail.
+
+This is an interesting design decision that deserves its own section rather than being buried in the overview.
+
+Potential topics:
+
+    Why pass context rather than individual parameters?
+
+    How can the context be customised?
+
+    How can receivers validate interactions differently?
+
+    How does this help with multiplayer authority and validation?
+
+    What information should and shouldn't be trusted when received over a network?
+
+5. Improvements Over Previous Designs
+
+Explain the evolution of the system.
+
+    The previous MonoBehaviour-based implementation.
+
+    The limitations of requiring inheritance from a particular Unity component.
+
+    Conflicts with NetworkBehaviour and other specialised base classes.
+
+    Maintaining multiple implementations to accommodate different inheritance requirements.
+
+    How the interface-based approach resolves these problems.
+
+6. Future Development
+
+Discuss what isn't implemented yet and what you'd like to explore.
+
+    Supporting multiple simultaneous interactions.
+
+    Interaction lifecycle management.
+
+    Returning information from the initial interaction.
+
+    Determining whether a receiver should remain active.
+
+    Supporting interaction cancellation or termination when the emitter loses its target.
+
+7. Conclusion
+
+Summarise the benefits of the new architecture and acknowledge areas that might evolve as the system becomes more complex.
+2. Ideas worth exploring in more depth
+
+There are a few particularly interesting concepts in your notes that I wouldn't want to lose when rewriting the article.
+A. Composition over inheritance
+
+This is arguably the central architectural decision.
+
+The original design inherited from MonoBehaviour, which creates a dependency between the interaction system and Unity's component hierarchy.
+
+That becomes problematic when another system requires a different base class.
+
+For example:
+csharp
+
+public class Interactable : MonoBehaviour
+{
+}
+
+This works until you need something like:
+csharp
+
+public class NetworkInteractable : NetworkBehaviour
+{
+}
+
+You now have two implementations of essentially the same functionality, simply because C# doesn't support multiple class inheritance.
+
+An interface removes that restriction:
+csharp
+
+public interface IInteractable
+{
+    void Interact(IInteractionContext context);
+}
+
+Now any class can implement the interaction contract, regardless of its inheritance hierarchy.
+
+This has several advantages:
+
+    Interactions aren't tied to Unity's component lifecycle.
+
+    Existing classes can support interactions without changing their base class.
+
+    Networked and non-networked objects can share the same interaction contract.
+
+    The interaction system becomes easier to extend and reuse.
+
+One additional idea worth discussing is that interfaces don't necessarily mean abandoning MonoBehaviour. Unity components can still implement the interface; they simply aren't required to inherit their interaction functionality from a particular base class.
+B. Many receivers, few emitters
+
+Your observation about the relationship between emitters and receivers is worth expanding.
+
+An emitter is responsible for initiating an interaction, while a receiver is responsible for handling it.
+
+This creates a useful separation of responsibilities:
+
+    Emitter: Determines what the user is attempting to interact with.
+
+    Receiver: Determines what happens when an interaction is received.
+
+    Context: Provides additional information about the interaction.
+
+This also means the emitter doesn't need to understand the internal implementation of every receiver.
+
+For example, a player might interact with:
+
+    A door.
+
+    A pickup.
+
+    An NPC.
+
+    An inventory container.
+
+    An interactive terminal.
+
+All of these can implement the same interface while providing completely different behaviour.
+
+The emitter only needs to know that the target supports interaction.
+C. The context object as an extension point
+
+I think this is potentially the most interesting part of your design.
+
+Instead of defining a fixed set of parameters that every interaction must accept, you pass a context object.
+
+For example:
+csharp
+
+public interface IInteractionContext
+{
+    GameObject Emitter { get; }
+}
+
+The context can then be extended to provide additional information:
+csharp
+
+public class PlayerInteractionContext : IInteractionContext
+{
+    public GameObject Emitter { get; }
+    public Player Player { get; }
+    public Vector3 InteractionPosition { get; }
+}
+
+This allows different emitters to supply different context implementations without requiring changes to the interaction interface.
+
+It also provides a useful extension point for validation.
+
+A receiver could check:
+
+    Whether the emitter is permitted to interact.
+
+    Whether the emitter is within an acceptable distance.
+
+    Whether the player has the required permissions or items.
+
+    Whether the interaction is valid in the current game state.
+
+An important multiplayer consideration: context data should not automatically be considered trustworthy. In a networked environment, the receiver or authoritative server should validate relevant information independently rather than relying on client-supplied values.
+
+This gives you an opportunity to explain how the architecture accommodates multiplayer without necessarily making the interaction system itself responsible for networking.
+3. Future work: an opportunity to discuss interaction lifecycles
+
+Your final note about returning a value from the initial interaction is particularly interesting because it suggests the system may eventually need to support more than one-off interactions.
+
+Currently, the interaction probably looks something like this:
+
+Emitter
+Initiates interaction
+
+Receiver
+Handles interaction
+
+But consider an interaction that needs to remain active:
+
+    Holding a button to charge an object.
+
+    Operating a terminal.
+
+    Controlling a vehicle.
+
+    Opening an inventory.
+
+    Interacting with an object that requires continuous input.
+
+These interactions need some way to communicate when they begin and end.
+
+One possible direction would be to introduce an interaction lifecycle:
+
+Begin Interaction
+Emitter requests interaction
+
+Interaction Accepted?
+Receiver indicates whether it wants to remain active
+Accepted
+
+Maintain
+Interaction remains active
+Rejected / One-off
+
+Complete
+No ongoing interaction
+
+End Interaction
+Emitter loses target or interaction is cancelled
+
+One possible API might look like:
+csharp
+
+public interface IInteractable
+{
+    bool Interact(IInteractionContext context);
+
+    void EndInteraction(IInteractionContext context);
+}
+
+The boolean could indicate whether the receiver wants to maintain an active interaction.
+
+There are some additional questions worth considering before committing to this approach:
+
+    Can multiple emitters interact with the same receiver simultaneously?
+
+    Does the receiver need to know which emitter is ending its interaction?
+
+    Should ending an interaction always be guaranteed, even if the emitter is destroyed?
+
+    Should interactions support cancellation independently of normal completion?
+
+    Does the receiver own the interaction state, or does the emitter track it?
+
+I'd avoid implementing too much of this in the article unless you've already started working on it. Presenting it as an area of exploration is more interesting than implying you've settled on an API.
+4. A possible rewritten introduction
+
+I'd start the actual article with something along these lines:
+Writing
+Interaction System
+
+The interaction system provides a common interface through which objects can initiate and receive interactions without requiring a shared inheritance hierarchy.
+
+The primary goal of the system is to decouple interaction behaviour from the underlying Unity component structure. Rather than requiring interactable objects to inherit from a particular base class, objects implement an interface defining the interaction contract. This allows the same interaction functionality to be used by standard MonoBehaviour components, NetworkBehaviour components, and other object types without maintaining separate implementations.
+
+Interactions are initiated by emitters and handled by receivers. When an interaction is requested, the emitter passes a context object to the receiver, providing information about the source and circumstances of the interaction.
+
+Using a context object rather than a fixed set of parameters also provides an extension point for custom validation. Receivers can inspect the supplied context to determine whether an interaction is valid, allowing different implementations to enforce their own requirements without adding complexity to the underlying interaction system.
+
+This separation provides a relatively lightweight interaction contract while leaving the implementation details, validation rules, and behaviour of individual interactions to the objects responsible for handling them.
+5. My recommendation for the article
+
+I'd lean towards making this an architectural/design article rather than a conventional feature overview.
+
+The strongest narrative is:
+
+    The problem: A MonoBehaviour-based interaction system creates inheritance constraints.
+
+    The solution: Introduce an interface to decouple interaction behaviour from Unity's inheritance hierarchy.
+
+    The architecture: Separate emitters, receivers, and interaction context.
+
+    The flexibility: Use context to support custom validation and multiplayer considerations.
+
+    The evolution: Explore how the system might eventually support ongoing interactions and multiple simultaneous emitters.
+
+One thing I'd particularly emphasise is that the system isn't just about making objects interactable. It's about creating a reusable interaction contract that doesn't dictate how the objects implementing it must be structured.
+
+That gives the article a much stronger technical identity and makes the architectural decisions useful to readers who might want to apply similar patterns in their own Unity projects.

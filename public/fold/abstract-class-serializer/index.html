@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html><head><script src="/livereload.js?mindelay=10&amp;v=2&amp;port=1313&amp;path=livereload" data-no-instant defer></script>
+    <link rel="stylesheet" href="/css/highlight.css">
+    <link rel="stylesheet" href="/css/nord.css">
+    <link href="/font-awesome/css/fontawesome.min.css" rel="stylesheet">
+    <link href="/font-awesome/css/brands.min.css" rel="stylesheet">
+</head><body class="max-width mx-auto px3"><header>
+    <div class="breadcrumbs">
+        <ul id="breadcrumbs">
+        <li><a href="/">Archie Murray - Home</a></li>
+        <li><a href="/fold/">Fold</a></li>
+    <li><a href="/fold/abstract-class-serializer/">Abstract Class Serializer</a></li>
+</ul>
+
+    </div>
+</header>
+<div>
+    <div id="content">
+        <h1 id="inspector-serialisation-of-abstract-classes">Inspector Serialisation of Abstract Classes</h1>
+<p>By default Unity will not serialise abstract clases or interfaces if they are not tied to a MonoBehaviour type, this is due to limitations of the default serialisation method and can be bypassed with a custom attribute declaring a generic property drawer.</p>
+<h2 id="what-happens-when-an-abstract-field-has-no-value">What happens when an abstract field has no value?</h2>
+<p>Unity’s default serializer does not support ordinary abstract classes or interfaces unless they are associated with a MonoBehaviour. The [SerializeReference] attribute bypasses this limitation by allowing a field to hold a concrete subclass:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-cs" data-lang="cs"><span class="line"><span class="cl"><span class="na">[SerializeReference]</span>
+</span></span><span class="line"><span class="cl"><span class="kd">private</span> <span class="n">Effect</span> <span class="n">effect</span><span class="p">;</span>
+</span></span></code></pre></div><p>Once effect contains a valid object, Unity can serialize its concrete type and fields. The difficulty is managing the reference before that point as the editor will be spewing errors into the console making normal debugging difficult and massively impacting performance. Unity’s default Inspector does not adequately handle null or otherwise invalid values, nor does it provide a convenient way to switch between subclasses.</p>
+<p>The implementation solves this by adding a custom attribute backed by a generic property drawer:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-cs" data-lang="cs"><span class="line"><span class="cl"><span class="na">[SerializeReference]</span>
+</span></span><span class="line"><span class="cl"><span class="na">[SubclassSelector]</span>
+</span></span><span class="line"><span class="cl"><span class="kd">private</span> <span class="n">Effect</span> <span class="n">effect</span><span class="p">;</span>
+</span></span></code></pre></div><p>The responsibilities are divided clearly:</p>
+<blockquote>
+<p><code>[SerializeReference]</code> serializes the concrete managed reference.</p>
+<p><code>[SubclassSelector]</code> tells Unity to use the custom property drawer.</p>
+<p>The property drawer manages the underlying value shown by the Inspector.</p>
+</blockquote>
+<h2 id="selecting-a-concrete-type">Selecting a concrete type</h2>
+<p>The property drawer examines the field’s declared type and finds compatible subclasses.</p>
+<p>For an abstract Effect field, it might present:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-md" data-lang="md"><span class="line"><span class="cl">▼ Effect                    [ Null ▼ ]
+</span></span></code></pre></div><p>with the following options: <code>Null</code> <code>DamageEffect</code> <code>CCEffect</code> <code>SlowEffect</code></p>
+<p>Selecting <code>CCEffect</code> creates a concrete value while leaving the field declared as Effect:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-md" data-lang="md"><span class="line"><span class="cl">Declared type: Effect
+</span></span><span class="line"><span class="cl">Current type:  CCEffect
+</span></span></code></pre></div><p>Unity can then display the subclass’s fields using its normal serialization:</p>
+<p><img src="/assets/Subclass_Selector.png" alt="Charm Effect"></p>
+<p>The same attribute and property drawer can be reused for any compatible abstract class or interface, avoiding the need for a separate drawer for each class hierarchy.</p>
+<h2 id="constructing-the-selected-subclass">Constructing the selected subclass</h2>
+<p>When the user selects a type, the property drawer attempts to call its parameterless constructor:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-md" data-lang="md"><span class="line"><span class="cl">Select SlowEffect
+</span></span><span class="line"><span class="cl">        ↓
+</span></span><span class="line"><span class="cl">Construct SlowEffect()
+</span></span><span class="line"><span class="cl">        ↓
+</span></span><span class="line"><span class="cl">Assign it to the managed reference
+</span></span></code></pre></div><p>If construction fails or returns null, the drawer stops without assigning the value. This prevents an invalid selection from leaving the property in a worse state. It also means that selectable subclasses must support parameterless construction unless another creation strategy is added later.</p>
+<h2 id="combining-the-popup-and-foldout">Combining the popup and foldout</h2>
+<p>The main Inspector challenge was making the new type popup coexist with Unity’s normal foldout:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-md" data-lang="md"><span class="line"><span class="cl">▼ Effect                    [ SlowEffect ▼ ]
+</span></span></code></pre></div><p>The two controls share the property header but perform separate actions:</p>
+<blockquote>
+<p>The foldout expands or collapses the serialized fields</p>
+<p>The popup changes the concrete subclass.</p>
+</blockquote>
+<p>If the controls are created or ordered incorrectly, one can intercept input intended for the other. Careful visual and event ordering is therefore required to ensure that both remain independently selectable.</p>
+<p>Once the value is expanded, Unity continues to display its fields through the default serializer. The custom drawer only adds the validation and type-management layer.</p>
+<h2 id="when-type-selection-is-not-needed">When type selection is not needed</h2>
+<p>Some fields need to display their concrete type without allowing the user to replace it.</p>
+<p>For these cases, the custom attribute has a seperate readonly version:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-cs" data-lang="cs"><span class="line"><span class="cl"><span class="na">[SerializeReference]</span>
+</span></span><span class="line"><span class="cl"><span class="na">[SubclassViewer]</span>
+</span></span><span class="line"><span class="cl"><span class="kd">private</span> <span class="n">Effect</span> <span class="n">effect</span><span class="p">;</span>
+</span></span></code></pre></div><p>Instead of a popup, the property drawer displays the current type in a custom text field:</p>
+<p><img src="/assets/Subclass_Viewer.png" alt="Subclass Viewer Screenshot"></p>
+<p>The value can still be expanded and edited normally, but its concrete type cannot be changed through the Inspector.</p>
+<p>This provides two presentations through the same attribute-and-drawer system:</p>
+<table>
+	<thead>
+			<tr>
+					<th>Mode</th>
+					<th>Type display</th>
+					<th>Type can be changed</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>Selectable</td>
+					<td>Popup field</td>
+					<td>Yes</td>
+			</tr>
+			<tr>
+					<td>Read-only</td>
+					<td>Text field</td>
+					<td>No</td>
+			</tr>
+	</tbody>
+</table>
+<h2 id="limitations">Limitations</h2>
+<p>This approach enables more expressive data structures within Unity, but it does not make abstract objects directly serializable to JSON.</p>
+<p>The custom attribute and property drawer are Inspector features. They help create and manage a valid concrete object, but they do not change how an external serializer represents polymorphic values.</p>
+<p>A simpler representation, such as a stable identifier, is still needed when saving these objects outside Unity’s managed-reference format. The <a href="../effect-ids">Effect IDs</a> page describes one approach to representing otherwise unserialisable types in a serialised form.</p>
+<p>The property drawer is also implemented using Unity’s modern UI Toolkit, which introduces some compatibility issues. These affect the custom Inspector presentation rather than the underlying managed-reference data.
+Summary</p>
+<p>The implementation combines three elements:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-md" data-lang="md"><span class="line"><span class="cl">Abstract or interface field
+</span></span><span class="line"><span class="cl">             +
+</span></span><span class="line"><span class="cl">[SerializeReference]
+</span></span><span class="line"><span class="cl">             +
+</span></span><span class="line"><span class="cl">Custom selector attribute
+</span></span><span class="line"><span class="cl">             ↓
+</span></span><span class="line"><span class="cl">Generic property drawer
+</span></span></code></pre></div><p><code>[SerializeReference]</code> handles the concrete managed reference. The custom attribute opts the field into additional Inspector behaviour, and its property drawer:</p>
+<ul>
+<li>Handles null and problematic values;</li>
+<li>Discovers compatible subclasses;</li>
+<li>Presents them in a popup;</li>
+<li>Constructs the selected type;</li>
+<li>Coordinates the popup with the existing foldout;</li>
+<li>Delegates child fields to Unity’s default serialization;</li>
+<li>And supports a read-only type display when selection is unwanted.</li>
+</ul>
+<p>The result is a reusable way to make abstract and interface-typed fields safer and more practical to edit in the Unity Inspector.</p>
+
+    </div>
+
+        </div><footer>
+    <div>
+        Archie Murray | <a target="_blank" href="https://github.com/Archie-Murray">GitHub</a> | archie.murray@outlook.com | <a target="_blank" href="https://archie-murray.itch.io/">Itch.io</a>
+    </div>
+    <hr>
+    <div>
+        © 2026. Made with <a href="https://gohugo.io">Hugo</a> using the <a href="https://github.com/youvann/hugo-theme-nord/">Nord</a> theme.
+    </div>
+</footer>
+</body>
+    <script src="/js/highlight.pack.js"></script>
+    <script>hljs.initHighlightingOnLoad();</script>
+</html>

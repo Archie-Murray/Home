@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html><head><script src="/livereload.js?mindelay=10&amp;v=2&amp;port=1313&amp;path=livereload" data-no-instant defer></script>
+    <link rel="stylesheet" href="/css/highlight.css">
+    <link rel="stylesheet" href="/css/nord.css">
+    <link href="/font-awesome/css/fontawesome.min.css" rel="stylesheet">
+    <link href="/font-awesome/css/brands.min.css" rel="stylesheet">
+</head><body class="max-width mx-auto px3"><header>
+    <div class="breadcrumbs">
+        <ul id="breadcrumbs">
+        <li><a href="/">Archie Murray - Home</a></li>
+        <li><a href="/fold/">Fold</a></li>
+    <li><a href="/fold/effect-ids/">Effect IDs</a></li>
+</ul>
+
+    </div>
+</header>
+<div>
+    <div id="content">
+        <h1 id="effect-identity-and-stacking">Effect Identity and Stacking</h1>
+<h2 id="overview">Overview</h2>
+<p>A simple solution to implementing an ID system for game effects ensuring effects do not apply the same effect more than the intended number of times (a slow should extend its duration if re-applied not slow further)</p>
+<h2 id="what-should-happen-when-i-apply-slow-twice">What should happen when I apply Slow twice?</h2>
+<p>Imagine an enemy is already affected by Slow:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-md" data-lang="md"><span class="line"><span class="cl">Slow
+</span></span><span class="line"><span class="cl">Movement speed -25%
+</span></span><span class="line"><span class="cl">5 seconds remaining
+</span></span></code></pre></div><p>The player applies the same Slow effect again.</p>
+<p>There are several things the game could do. It could create another copy of Slow and reduce the enemy&rsquo;s speed even further. It could ignore the new effect completely. Or it could recognise that the enemy is already slowed and simply extend or refresh the existing effect.</p>
+<p>For this effect, the intended behaviour is the last of these:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-md" data-lang="md"><span class="line"><span class="cl">Slow
+</span></span><span class="line"><span class="cl">Movement speed -25%
+</span></span><span class="line"><span class="cl">Duration refreshed
+</span></span></code></pre></div><p>The important part is that applying Slow twice shouldn&rsquo;t accidentally result in:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-md" data-lang="md"><span class="line"><span class="cl">Slow × 2
+</span></span><span class="line"><span class="cl">Movement speed -50%
+</span></span></code></pre></div><p>So before adding an effect, the effect system needs to answer a deceptively simple question:</p>
+<p><strong>Does this target already have this effect?</strong></p>
+<h2 id="why-isnt-that-easy">Why isn&rsquo;t that easy?</h2>
+<p>At first glance, it seems that we could simply compare the new effect with the effects currently attached to the target. Unfortunately, the runtime representation of an effect isn&rsquo;t necessarily a reliable indication of its identity. Effects can be removed from the collection using an unordered removal operation. This means their position within the collection isn&rsquo;t stable and therefore can&rsquo;t be used to identify them.</p>
+<p>There is another complication: effects may be cloned at runtime.</p>
+<p>For example, cloning an effect is a convenient way of giving each application its own timer and runtime state. But that means the cloned object is no longer the same object as the original effect definition.</p>
+<p>What we actually need is a distinction between:</p>
+<ul>
+<li>The type of effect, such as Slow;</li>
+<li>A particular runtime instance of that effect;</li>
+<li>Where that instance happens to be stored.</li>
+</ul>
+<p>The identity of an effect therefore needs to be independent of both its runtime object and its position in a collection.
+Can use editor script to assign unique IDs across target objects. IDs may need to try to preserve original values once systems are live to ensure backwards compatibility with older saves (could also provide a conversion table if necessary).</p>
+<h2 id="give-every-effect-an-identity">Give every effect an identity</h2>
+<p>The solution is to give every effect definition a unique ID.</p>
+<p>For example:</p>
+<table>
+	<thead>
+			<tr>
+					<th>Effect</th>
+					<th>ID</th>
+			</tr>
+	</thead>
+	<tbody>
+			<tr>
+					<td>Slow</td>
+					<td>12</td>
+			</tr>
+			<tr>
+					<td>Poison</td>
+					<td>27</td>
+			</tr>
+			<tr>
+					<td>Burning</td>
+					<td>31</td>
+			</tr>
+			<tr>
+					<td>Stunned</td>
+					<td>42</td>
+			</tr>
+	</tbody>
+</table>
+<p>A cloned Slow effect might be a completely different runtime object, with its own timer and other state, but it still carries effect ID 12. Now when a new effect is applied, the game can ask: Is effect ID 12 already active? If the answer is no, Slow is added normally. If the answer is yes, the effect&rsquo;s stacking behaviour determines what happens next.</p>
+<p>For a simple non-stacking Slow effect:</p>
+<p>Apply Slow → find existing Slow → extend or refresh its duration.</p>
+<p>The identity of the runtime object no longer matters.</p>
+<h2 id="assigning-ids-automatically">Assigning IDs automatically</h2>
+<p>Manually assigning IDs would work, but it would also be very easy to accidentally give two effects the same value. Instead, an editor script can assign unique IDs automatically across the relevant effect objects. That gives the convenience of simply creating a new effect definition without having to keep track of which numerical IDs have already been used. The editor tooling effectively takes responsibility for maintaining the relationship:</p>
+<pre><code>Slow    → 12
+Poison  → 27
+Burning → 31
+Stunned → 42
+</code></pre>
+<p>The actual numerical value isn&rsquo;t important.</p>
+<p>What matters is that an ID is:</p>
+<ul>
+<li>Unique;</li>
+<li>Stable;</li>
+<li>Attached to the effect definition;</li>
+<li>Preserved by runtime copies of that effect.</li>
+</ul>
+<p>This makes testing effect identity very cheap. Rather than comparing several properties or relying on object references, effects can simply compare their IDs.</p>
+<h2 id="what-about-invalid-effects">What about invalid effects?</h2>
+<p>The same system also gives us a convenient way of representing an invalid or missing effect.</p>
+<p>One ID can be reserved as a sentinel nil value.</p>
+<p>For example:</p>
+<pre><code>0  → nil / invalid effect
+12 → Slow
+27 → Poison
+31 → Burning
+</code></pre>
+<p>Anything that fails to resolve to a valid effect can therefore fall back to the known nil state rather than pointing accidentally at another effect. This also makes invalid states easier to detect during debugging. IDs become part of the save format. There is an important consequence once IDs are used to identify effects outside the editor.</p>
+<p>Imagine a saved game contains:
+Enemy:
+active_effect: 12</p>
+<p>At the time the game was saved:
+12 → Slow</p>
+<p>If the editor later regenerates all IDs and ID 12 becomes Poison, loading that game could produce:
+12 → Poison</p>
+<p>The enemy that was slowed when the game was saved is suddenly poisoned instead. So once IDs appear in released save data, they need to be treated as persistent data rather than disposable editor metadata. The editor should therefore try to preserve existing IDs and assign new values only to effects that don&rsquo;t already have one. If changing existing IDs ever becomes unavoidable, another possibility would be to provide a migration table:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-md" data-lang="md"><span class="line"><span class="cl">Old ID → New ID
+</span></span><span class="line"><span class="cl">12 → 18
+</span></span><span class="line"><span class="cl">27 → 32
+</span></span><span class="line"><span class="cl">31 → 47
+</span></span></code></pre></div><p>Older saves could then be translated when they are loaded.</p>
+<p>Ideally, though, IDs should remain stable once they have been assigned.</p>
+<h2 id="theres-an-editor-complication">There&rsquo;s an editor complication</h2>
+<p>The automatic approach does introduce an implementation detail. Unity doesn&rsquo;t always behave nicely when an editor script makes several related modifications independently within a single frame. ID assignment therefore needs to be handled as a single grouped change rather than as a sequence of competing modifications. This makes the editor implementation slightly more complicated, but it keeps that complexity in the editor rather than pushing it into the runtime effect system. That&rsquo;s a useful trade-off: effect identity remains extremely simple at runtime.</p>
+<h2 id="the-next-problem-stacking">The next problem: stacking</h2>
+<p>Once effects have stable identities, duplicate detection opens up a more interesting question.</p>
+<blockquote>
+<p>Should every duplicate effect be prevented?</p>
+</blockquote>
+<p>Probably not.</p>
+<p>Slow might have: max_stacks = 1 Applying another Slow would therefore find the existing stack and refresh its duration. Poison, however, might deliberately support: max_stacks = 3</p>
+<p>The same identity mechanism can now support much richer behaviour:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-md" data-lang="md"><span class="line"><span class="cl">Apply Poison
+</span></span><span class="line"><span class="cl">     ↓
+</span></span><span class="line"><span class="cl">Find effects with Poison ID
+</span></span><span class="line"><span class="cl">     ↓
+</span></span><span class="line"><span class="cl">How many stacks exist?
+</span></span><span class="line"><span class="cl">     ↓
+</span></span><span class="line"><span class="cl">0, 1 or 2 ──→ Add another stack
+</span></span><span class="line"><span class="cl">     ↓
+</span></span><span class="line"><span class="cl">3 Active Effects with Poison ID
+</span></span><span class="line"><span class="cl">     ↓
+</span></span><span class="line"><span class="cl">Maximum reached
+</span></span></code></pre></div><p>That means effect IDs aren&rsquo;t simply a way of preventing duplicates. They become the basis of the stacking system.</p>
+<h2 id="stack-triggered-effects">Stack-triggered effects</h2>
+<p>That also creates opportunities for effects whose behaviour changes when a particular number of stacks is reached.</p>
+<p>For example, an effect could accumulate three stacks:</p>
+<div class="highlight"><pre tabindex="0" class="chroma"><code class="language-md" data-lang="md"><span class="line"><span class="cl">Poison I
+</span></span><span class="line"><span class="cl">    ↓
+</span></span><span class="line"><span class="cl">Poison II
+</span></span><span class="line"><span class="cl">    ↓
+</span></span><span class="line"><span class="cl">Poison III
+</span></span><span class="line"><span class="cl">    ↓
+</span></span><span class="line"><span class="cl">Trigger additional effect
+</span></span></code></pre></div><p>A hypothetical Brittle effect might work similarly:</p>
+<ul>
+<li>1 stack -&gt; no additional behaviour</li>
+<li>2 stacks -&gt; no additional behaviour</li>
+<li>3 stacks -&gt; target becomes Frozen</li>
+</ul>
+<p>This suggests that a future effect definition might contain something along the lines of:</p>
+<pre><code>Effect: 
+    id
+    max_stacks
+    stack_behaviour
+    duration
+</code></pre>
+<p>The precise implementation can come later. The important thing is that stable IDs provide the foundation for it.</p>
+<h2 id="where-this-leaves-the-system">Where this leaves the system</h2>
+<p>What began as a solution to a fairly small problem&hellip;</p>
+<pre><code>&quot;Don't make Slow twice as strong when I apply it twice.&quot;
+</code></pre>
+<p>&hellip;results in a more general distinction between an effect definition, its identity, and its individual runtime instances.</p>
+<p>Automatic IDs give each effect definition a stable identity. Runtime copies retain that identity while being free to maintain their own state and timers.</p>
+<p>That gives the effect system a straightforward way to:</p>
+<ul>
+<li>Recognise equivalent effects;</li>
+<li>Handle cloned effect instances;</li>
+<li>Refresh non-stacking effects;</li>
+<li>Support effects with multiple stacks;</li>
+<li>Detect invalid effects;</li>
+<li>Persist effect references in saved games;</li>
+<li>Eventually trigger behaviour at particular stack counts.</li>
+</ul>
+<p>The immediate implementation is automatic effect ID assignment.</p>
+<p>The more interesting result is that those IDs provide the groundwork for a much more flexible effect stacking system.</p>
+
+    </div>
+
+        </div><footer>
+    <div>
+        Archie Murray | <a target="_blank" href="https://github.com/Archie-Murray">GitHub</a> | archie.murray@outlook.com | <a target="_blank" href="https://archie-murray.itch.io/">Itch.io</a>
+    </div>
+    <hr>
+    <div>
+        © 2026. Made with <a href="https://gohugo.io">Hugo</a> using the <a href="https://github.com/youvann/hugo-theme-nord/">Nord</a> theme.
+    </div>
+</footer>
+</body>
+    <script src="/js/highlight.pack.js"></script>
+    <script>hljs.initHighlightingOnLoad();</script>
+</html>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+	<channel>
+		<title>Interactions on </title>
+		<link>http://0.0.0.0:1313/tags/interactions/</link>
+		<description>Recent content in Interactions on </description>
+		<generator>Hugo</generator>
+		<language>en</language>
+		
+		
+		
+		
+			<lastBuildDate>Tue, 17 Nov 2026 16:43:12 +0000</lastBuildDate>
+		
+			<atom:link href="http://0.0.0.0:1313/tags/interactions/index.xml" rel="self" type="application/rss+xml" />
+			<item>
+				<title>Interaction System</title>
+				<link>http://0.0.0.0:1313/fold/interaction-system/</link>
+				<pubDate>Tue, 17 Nov 2026 16:43:12 +0000</pubDate>
+				<guid>http://0.0.0.0:1313/fold/interaction-system/</guid>
+				<description>&lt;h1 id=&#34;interaction-system&#34;&gt;Interaction System&lt;/h1&gt;&#xA;&lt;h2 id=&#34;overview&#34;&gt;Overview&lt;/h2&gt;&#xA;&lt;p&gt;Uses interface - allows for easy usage by any object type as inheritance conflicts are not a problem&#xA;Many receivers single/few emitters, emitter passed through user modifiable context type - allows for highly flexible data validation methods especially useful for multiplayer scenarios&lt;/p&gt;&#xA;&lt;h2 id=&#34;improvements-from-previous-designs&#34;&gt;Improvements From Previous Designs&lt;/h2&gt;&#xA;&lt;p&gt;Initial design inherited from mono behaviour, problematic as may have scenarios especially in networked environment where &lt;code&gt;MonoBehaviour&lt;/code&gt; or &lt;code&gt;NetworkBehaviour&lt;/code&gt; is needed as base - would have to maintain two versions of same file&lt;/p&gt;</description>
+			</item>
+	</channel>
+</rss>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+	<channel>
+		<title>Hex on </title>
+		<link>http://0.0.0.0:1313/tags/hex/</link>
+		<description>Recent content in Hex on </description>
+		<generator>Hugo</generator>
+		<language>en</language>
+		
+		
+		
+		
+			<lastBuildDate>Tue, 17 Nov 2026 15:13:30 +0000</lastBuildDate>
+		
+			<atom:link href="http://0.0.0.0:1313/tags/hex/index.xml" rel="self" type="application/rss+xml" />
+			<item>
+				<title>Hex Grid Editor</title>
+				<link>http://0.0.0.0:1313/hex-grid-editor/</link>
+				<pubDate>Tue, 17 Nov 2026 15:13:30 +0000</pubDate>
+				<guid>http://0.0.0.0:1313/hex-grid-editor/</guid>
+				<description>&lt;p&gt;Tracking tool for a prototype board game designed to help a Game Master keep a handle on various ongoing events and handling when other players should be notified about various game events and visualize placement of various strategic resources and area management&lt;/p&gt;</description>
+			</item>
+	</channel>
+</rss>
